@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Campus Compass - SRMIST Kattankulathur Interactive Map{% endblock %}
+
+{% block content %}
+<div class="app-layout">
+    <!-- Top Floating Header Bar -->
+    <header class="top-nav glass-panel">
+        <div class="brand-section">
+            <div class="brand-logo">
+                <i class="fa-solid fa-compass-drafting"></i>
+            </div>
+            <div class="brand-info">
+                <h1>Campus Compass</h1>
+                <span class="campus-badge">SRMIST Kattankulathur</span>
+            </div>
+        </div>
+
+        <!-- Quick Search Bar with Instant Dropdown -->
+        <div class="search-container">
+            <div class="search-input-wrapper">
+                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                <input 
+                    type="text" 
+                    id="mapSearchInput" 
+                    placeholder="Search Tech Park, Java Canteen, Library, Hostels..." 
+                    autocomplete="off"
+                >
+                <button id="clearSearchBtn" class="clear-search-btn" style="display: none;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="searchResultsDropdown" class="search-results-dropdown" style="display: none;"></div>
+        </div>
+
+        <!-- Top Action Buttons -->
+        <div class="top-actions">
+            <button id="openDirectionsBtn" class="btn btn-outline" title="Walking Directions">
+                <i class="fa-solid fa-route"></i>
+                <span class="btn-text">Directions</span>
+            </button>
+            <a href="/editor" class="btn btn-primary" title="Open Map Editor">
+                <i class="fa-solid fa-pen-to-square"></i>
+                <span class="btn-text">Map Editor</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Category Filter Bar (Pills) -->
+    <nav class="category-bar-wrapper">
+        <div class="category-pills" id="categoryPills">
+            <button class="cat-pill active" data-category="All">
+                <i class="fa-solid fa-layer-group"></i> All Spots
+            </button>
+            {% for cat_name, cat in categories.items() %}
+            <button class="cat-pill" data-category="{{ cat_name }}" style="--cat-color: {{ cat.color }};">
+                <i class="fa-solid fa-{{ cat.icon }}"></i> {{ cat_name }}
+            </button>
+            {% endfor %}
+        </div>
+    </nav>
+
+    <!-- Main Interactive Map Container -->
+    <main class="map-wrapper">
+        <div id="campusMap" class="campus-map-container"></div>
+        
+        <!-- Map Quick Controls Overlay (Center & Location) -->
+        <div class="map-floating-controls">
+            <button id="recenterBtn" class="map-ctrl-btn" title="Recenter to Campus">
+                <i class="fa-solid fa-crosshairs"></i>
+            </button>
+            <button id="locateMeBtn" class="map-ctrl-btn" title="My Current Location">
+                <i class="fa-solid fa-location-arrow"></i>
+            </button>
+            <button id="togglePathsBtn" class="map-ctrl-btn active" title="Toggle Walking Paths">
+                <i class="fa-solid fa-person-walking"></i>
+            </button>
+        </div>
+
+        <!-- Category Legend Overlay -->
+        <div class="map-legend-card glass-panel">
+            <div class="legend-header" id="toggleLegendBtn">
+                <span class="legend-title"><i class="fa-solid fa-palette"></i> Campus Legend</span>
+                <i class="fa-solid fa-chevron-down legend-toggle-icon"></i>
+            </div>
+            <div class="legend-content" id="legendContent">
+                {% for cat_name, cat in categories.items() %}
+                <div class="legend-item">
+                    <span class="legend-color-dot" style="background-color: {{ cat.fill_color }}; border-color: {{ cat.border_color }};"></span>
+                    <span class="legend-label">{{ cat_name }}</span>
+                </div>
+                {% endfor %}
+                <div class="legend-item">
+                    <span class="legend-path-line"></span>
+                    <span class="legend-label">Walking Paths</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Slide-over Location Details Drawer -->
+    <aside id="locationDrawer" class="location-drawer glass-panel" style="display: none;">
+        <div class="drawer-header">
+            <span id="drawerCategoryBadge" class="category-badge">Academic</span>
+            <button id="closeDrawerBtn" class="drawer-close-btn">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        
+        <div class="drawer-body">
+            <h2 id="drawerTitle" class="drawer-title">Tech Park (TP)</h2>
+            <p id="drawerFloor" class="drawer-floor"><i class="fa-solid fa-building"></i> <span>15 Floors</span></p>
+            
+            <div class="drawer-section">
+                <h4>About Location</h4>
+                <p id="drawerDescription" class="drawer-desc">Description text...</p>
+            </div>
+
+            <div class="drawer-section" id="drawerTagsSection">
+                <h4>Tags & Facilities</h4>
+                <div id="drawerTags" class="tags-container"></div>
+            </div>
+
+            <div class="drawer-section" id="drawerMetaSection">
+                <h4>Information</h4>
+                <div id="drawerMeta" class="meta-grid"></div>
+            </div>
+
+            <div class="drawer-actions">
+                <button id="drawerDirectionsBtn" class="btn btn-success btn-block">
+                    <i class="fa-solid fa-diamond-turn-right"></i> Directions To Here
+                </button>
+                <button id="drawerShareBtn" class="btn btn-outline btn-block">
+                    <i class="fa-solid fa-share-nodes"></i> Copy Coordinates
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Walking Directions Modal / Slide-in Panel -->
+    <div id="directionsPanel" class="directions-panel glass-panel" style="display: none;">
+        <div class="directions-header">
+            <h3><i class="fa-solid fa-route"></i> Walking Route</h3>
+            <button id="closeDirectionsBtn" class="panel-close-btn"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="directions-inputs">
+            <div class="input-group">
+                <label><i class="fa-solid fa-circle-dot text-success"></i> Start:</label>
+                <select id="routeStartSelect" class="form-select">
+                    <option value="">Select departure point...</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label><i class="fa-solid fa-location-dot text-danger"></i> Destination:</label>
+                <select id="routeEndSelect" class="form-select">
+                    <option value="">Select destination...</option>
+                </select>
+            </div>
+            <button id="calcRouteBtn" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-person-walking"></i> Calculate Walking Route
+            </button>
+        </div>
+        <div id="routeResults" class="route-results" style="display: none;">
+            <div class="route-summary-card">
+                <div class="summary-stat">
+                    <span class="stat-value" id="routeDistance">0 m</span>
+                    <span class="stat-label">Distance</span>
+                </div>
+                <div class="summary-divider"></div>
+                <div class="summary-stat">
+                    <span class="stat-value" id="routeTime">0 min</span>
+                    <span class="stat-label">Est. Walk Time</span>
+                </div>
+            </div>
+            <div class="route-steps" id="routeStepsList"></div>
+            <button id="clearRouteBtn" class="btn btn-outline btn-sm btn-block mt-2">
+                <i class="fa-solid fa-trash"></i> Clear Route
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Pass backend configurations to Javascript
+    window.CAMPUS_CONFIG = {
+        center: {{ campus_center | tojson }},
+        defaultZoom: {{ default_zoom }},
+        categories: {{ categories | tojson }},
+        highlightId: {{ highlight_id | tojson }}
+    };
+</script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=1.0.2"></script>
+{% endblock %}

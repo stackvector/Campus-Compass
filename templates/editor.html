@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}Campus Compass - Map Editor & Admin{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/editor.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="editor-layout">
+    <!-- Top Editor Header -->
+    <header class="editor-header glass-panel">
+        <div class="header-left">
+            <a href="/" class="back-link" title="Back to Campus Map">
+                <i class="fa-solid fa-arrow-left"></i>
+            </a>
+            <div class="editor-brand">
+                <h2>Campus Compass <span class="editor-tag">Map Editor</span></h2>
+                <span class="editor-subtext">SRMIST Kattankulathur Live Customizer</span>
+            </div>
+        </div>
+
+        <!-- Drawing Mode Action Buttons -->
+        <div class="drawing-tools-bar" id="drawingToolsBar">
+            <button id="drawPointBtn" class="draw-tool-btn" data-mode="point">
+                <i class="fa-solid fa-location-dot"></i>
+                <span>Drop Point POI</span>
+            </button>
+            <button id="drawPolygonBtn" class="draw-tool-btn" data-mode="polygon">
+                <i class="fa-solid fa-draw-polygon"></i>
+                <span>Draw Building Polygon</span>
+            </button>
+            <button id="drawPathBtn" class="draw-tool-btn" data-mode="path">
+                <i class="fa-solid fa-route"></i>
+                <span>Trace Walking Path</span>
+            </button>
+            <button id="cancelDrawBtn" class="draw-tool-btn btn-cancel" style="display: none;">
+                <i class="fa-solid fa-ban"></i>
+                <span>Cancel</span>
+            </button>
+        </div>
+
+        <!-- Right Quick Actions -->
+        <div class="header-right">
+            <a href="/api/export" class="btn btn-outline btn-sm" download="campus_compass_data.json">
+                <i class="fa-solid fa-download"></i> Export Data
+            </a>
+            <button id="resetDataBtn" class="btn btn-danger-outline btn-sm" title="Reset to initial SRMIST seed data">
+                <i class="fa-solid fa-arrow-rotate-left"></i> Reset Seeds
+            </button>
+            <a href="/" class="btn btn-success btn-sm">
+                <i class="fa-solid fa-eye"></i> View Live Map
+            </a>
+        </div>
+    </header>
+
+    <!-- Editor Main Workspace -->
+    <div class="editor-workspace">
+        <!-- Interactive Drawing Map Container -->
+        <div class="editor-map-wrapper">
+            <div id="editorMap" class="editor-map-container"></div>
+
+            <!-- Floating Mode Helper Banner -->
+            <div id="modeHelperBanner" class="mode-helper-banner" style="display: none;">
+                <i class="fa-solid fa-circle-info"></i>
+                <span id="modeHelperText">Click anywhere on the map to place a Point POI.</span>
+            </div>
+        </div>
+
+        <!-- Inspector & Data Management Sidebar -->
+        <aside class="editor-sidebar glass-panel">
+            <div class="sidebar-header">
+                <h3><i class="fa-solid fa-list-check"></i> Campus Features (<span id="totalFeatureCount">0</span>)</h3>
+                <div class="sidebar-tabs">
+                    <button class="tab-btn active" data-tab="locationsTab">Buildings & POIs</button>
+                    <button class="tab-btn" data-tab="pathsTab">Walking Paths</button>
+                </div>
+            </div>
+
+            <!-- Tab 1: Locations Inspector -->
+            <div id="locationsTab" class="tab-content active">
+                <div class="inspector-filter">
+                    <input type="text" id="inspectorSearch" placeholder="Search features..."
+                        class="form-input form-input-sm">
+                    <select id="inspectorCategoryFilter" class="form-select form-select-sm">
+                        <option value="All">All Categories</option>
+                        {% for cat_name in categories.keys() %}
+                        <option value="{{ cat_name }}">{{ cat_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div id="inspectorList" class="inspector-items-list">
+                    <!-- Dynamic Location Items Injected Here -->
+                </div>
+            </div>
+
+            <!-- Tab 2: Walking Paths Inspector -->
+            <div id="pathsTab" class="tab-content" style="display: none;">
+                <div id="pathsInspectorList" class="inspector-items-list">
+                    <!-- Dynamic Path Items Injected Here -->
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Location Modal (Create & Edit Point / Polygon) -->
+    <div id="locationModal" class="modal-overlay" style="display: none;">
+        <div class="modal-card glass-panel">
+            <div class="modal-header">
+                <h3 id="modalTitle">Add Campus Location</h3>
+                <button id="closeModalBtn" class="modal-close-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="locationForm" class="modal-body">
+                <input type="hidden" id="locId" value="">
+                <input type="hidden" id="geomType" value="Point">
+                <input type="hidden" id="locCoordinates" value="">
+
+                <div class="form-group">
+                    <label for="locName">Location Name <span class="required">*</span></label>
+                    <input type="text" id="locName" class="form-input" placeholder="e.g. Tech Park (TP) or Java Canteen"
+                        required>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="locCategory">Category <span class="required">*</span></label>
+                        <select id="locCategory" class="form-select" required>
+                            {% for cat_name, cat in categories.items() %}
+                            <option value="{{ cat_name }}">{{ cat_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="locFloor">Floor / Level Info</label>
+                        <input type="text" id="locFloor" class="form-input"
+                            placeholder="e.g. 15 Floors or Ground Floor">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="locTags">Tags (Comma-separated)</label>
+                    <input type="text" id="locTags" class="form-input" placeholder="e.g. CSE, Labs, Wi-Fi, Food, ATM">
+                </div>
+
+                <div class="form-group">
+                    <label for="locDescription">Description</label>
+                    <textarea id="locDescription" class="form-textarea" rows="3"
+                        placeholder="Detailed description of facilities, departments, or services..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Coordinates Summary</label>
+                    <div id="coordsSummaryText" class="coords-preview-box">[0, 0]</div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="cancelModalBtn" class="btn btn-outline">Cancel</button>
+                    <button type="submit" id="saveLocationBtn" class="btn btn-primary">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Location
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Path Modal (Create Walking Path) -->
+    <div id="pathModal" class="modal-overlay" style="display: none;">
+        <div class="modal-card glass-panel">
+            <div class="modal-header">
+                <h3>Save Walking Path</h3>
+                <button id="closePathModalBtn" class="modal-close-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="pathForm" class="modal-body">
+                <input type="hidden" id="pathCoordinates" value="">
+
+                <div class="form-group">
+                    <label for="pathName">Pathway Name <span class="required">*</span></label>
+                    <input type="text" id="pathName" class="form-input"
+                        placeholder="e.g. Tech Park to Java Canteen Walkway" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="pathType">Pathway Type</label>
+                    <select id="pathType" class="form-select">
+                        <option value="Main Avenue">Main Avenue</option>
+                        <option value="Pedestrian Walkway" selected>Pedestrian Walkway</option>
+                        <option value="Covered Walkway">Covered Walkway</option>
+                        <option value="Stairs & Ramp">Stairs & Ramp</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Calculated Distance</label>
+                    <div id="pathDistanceText" class="coords-preview-box">0 meters</div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="cancelPathModalBtn" class="btn btn-outline">Cancel</button>
+                    <button type="submit" id="savePathBtn" class="btn btn-primary">
+                        <i class="fa-solid fa-floppy-disk"></i> Save Pathway
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    window.CAMPUS_CONFIG = {
+        center: {{ campus_center | tojson }},
+        defaultZoom: {{ default_zoom }},
+        categories: {{ categories | tojson }}
+    };
+</script>
+<script src="{{ url_for('static', filename='js/editor.js') }}?v=1.0.3"></script>
+{% endblock %}
